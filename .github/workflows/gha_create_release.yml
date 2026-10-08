@@ -1,54 +1,75 @@
-name: Create Ghidra plugin Release
+name: Build and release Ghidra extension
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release Version"
+        description: "Release version (x.y.z)"
         required: true
         type: string
-        pattern: '^\d+\.\d+\.\d+$'
+  pull_request:
+  push:
+    branches: [main]
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  GHIDRA_VERSION: "12.1.4"
+  GHIDRA_DATE: "20260921"
 
 jobs:
-    createrelease:
-      name: Build
-      runs-on: [ubuntu-latest]
-      steps:
-        - name: Checkout Development Repo
-          uses: actions/checkout@v4
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
-        - name: Set up JDK
-          uses: actions/setup-java@v3
-          with:
-            java-version: '17'
-            distribution: 'temurin'
+      - uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
 
-        - uses: er28-0652/setup-ghidra@master
-          with:
-            version: "11.0.3"
+      - name: Download Ghidra
+        run: |
+          set -euo pipefail
+          curl -fsSL -o ghidra.zip "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_${GHIDRA_VERSION}_build/ghidra_${GHIDRA_VERSION}_PUBLIC_${GHIDRA_DATE}.zip"
+          unzip -q ghidra.zip -d "$RUNNER_TEMP"
+          echo "GHIDRA_INSTALL_DIR=$RUNNER_TEMP/ghidra_${GHIDRA_VERSION}_PUBLIC" >> "$GITHUB_ENV"
 
-        - name: Create unknowncyberghidraplugin.tgz File
-          working-directory: ./UnknownCyberPlugin
-          run: |
-            chmod +x ../gradlew
-            ../gradlew clean build
-            mv ./build/libs/UnknownCyberPlugin.jar lib/
-            mkdir unknowncyber
-            cp -r extension.properties lib LICENSE.txt Module.manifest ./unknowncyber/
-            zip ./unknowncyber/lib/UnknownCyberPlugin-src.zip src/*
-            tar czvf ../unknowncyberghidraplugin.tgz unknowncyber
-            zip -r ../unknowncyberghidraplugin.zip unknowncyber
-            sha256sum ../unknowncyberghidraplugin.* > ../checksum
+      - name: Build extension
+        working-directory: UnknownCyberPlugin
+        run: ../gradlew --no-daemon buildExtension
 
-        - name: Release
-          uses: softprops/action-gh-release@v2
-          with:
-            name: "UnknownCyber Ghidra Plugin"
-            tag_name: ${{github.event.inputs.version}}
-            files: |
-              unknowncyberghidraplugin.tgz
-              unknowncyberghidraplugin.zip
-              checksum
+      - name: Checksums
+        working-directory: UnknownCyberPlugin/dist
+        run: sha256sum *.zip > checksum
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unknowncyber-ghidra-extension
+          path: |
+            UnknownCyberPlugin/dist/*.zip
+            UnknownCyberPlugin/dist/checksum
+
+  release:
+    name: Release
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unknowncyber-ghidra-extension
+          path: dist
+      - name: Validate version
+        run: echo "${{ github.event.inputs.version }}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: "Unknown Cyber Ghidra extension ${{ github.event.inputs.version }}"
+          tag_name: ${{ github.event.inputs.version }}
+          files: |
+            dist/*.zip
+            dist/checksum

@@ -1,5 +1,9 @@
 build/
 dist/
-unknowncyber*plugin.tgz
-unknowncyber*plugin.zip
-unknowncyber/
+.gradle/
+bin/
+.settings/
+.classpath
+.project
+lib/*.jar
+!lib/magic-0.0.1.jar

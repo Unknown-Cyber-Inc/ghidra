@@ -1,113 +1,33 @@
-# vim: foldmethod=marker foldmarker={{{,}}}:
 # vim: set ft=just:
+set shell := ["bash", "-euo", "pipefail", "-c"]
 
-set shell := ["bash", "-uc"]
-
-GHIDRA_VERSION := "11.0.3"
-GHIDRA_DATE := "20240410"
-
-# Justfile Help message {{{
-
-gold:=`tput setaf 3`
-reset:=`tput setaf 5`
-format:="'%4s"+gold+"%-20s"+reset+"%s\\n' ''"
+GHIDRA_VERSION := "12.1.4"
+GHIDRA_DATE := "20260921"
 
 @default:
-    printf "\n"
-    printf {{format}} "Ghidra Version" "{{GHIDRA_VERSION}}"
-    printf {{format}} "Ghidra Date" "{{GHIDRA_DATE}}"
-    printf "\n"
-    tput setaf 5
-    echo "Commands"
-    tput setaf 4
-    echo "-----------------------------"
-    just --list | grep -v '^ *\(Avail\|default\).*' | xargs -I {} printf {{format}} {}
-    printf "\n"
+    just --list
 
-# }}}
+# Build the extension zip into UnknownCyberPlugin/dist (needs GHIDRA_INSTALL_DIR)
+build:
+    cd UnknownCyberPlugin && ../gradlew --no-daemon buildExtension
+    cd UnknownCyberPlugin/dist && sha256sum *.zip > checksum
 
-# Extra Commands {{{
+# Build the Ghidra docker image with the extension baked in and the CodeBrowser pre-configured
+docker-build TAG="1.1.0" IMAGE="virusbattleacr.azurecr.io/unknowncyber/ghidra":
+    docker build --build-arg GHIDRA_VERSION={{GHIDRA_VERSION}} --build-arg GHIDRA_DATE={{GHIDRA_DATE}} \
+        -t {{IMAGE}}:{{TAG}} -f docker/Dockerfile .
 
-# Cleans out the old docker images that are no longer in use
+# Run the image (X11 forwarding, named volumes for settings and projects)
+docker-run:
+    docker compose -f docker/compose.yml run --rm ghidra
+
+# Remove build output
 clean:
-    @docker system prune
+    rm -rf UnknownCyberPlugin/build UnknownCyberPlugin/dist UnknownCyberPlugin/.gradle
 
-# Cleans out the old docker images that are no longer in use, and the volumes
-clean-all:
-    @docker system prune --volumes
-
-# }}}
-
-# Ghidra commands {{{
-
-# Recompiles the plugin and restarts the container
-reload:
-    just redist
-    just kill
-    just restart
-
-# Recompiles the plugin
-recompile:
-    #!/bin/bash
-    cd UnknownCyberPlugin
-    ../gradlew clean build
-    mv ./build/libs/UnknownCyberPlugin.jar lib/
-    rm -rf build
-
-# Packages the dependencies for distribution
-redist: recompile
-    #!/bin/bash
-    cd UnknownCyberPlugin
-    mkdir -p dist/unknowncyber
-    cp -r extension.properties lib LICENSE.txt Module.manifest dist/unknowncyber/
-    zip UnknownCyberPlugin-src.zip src/*
-    mv UnknownCyberPlugin-src.zip dist/unknowncyber/lib/
-    cd dist
-    tar czvf unknowncyberghidraplugin.tgz unknowncyber
-    zip -r unknowncyberghidraplugin.zip unknowncyber
-    mv *.tgz *.zip ../..
-    rm -rf ../dist
-    cd ../..
-    sha256sum unknowncyberghidraplugin.* > checksum
-
-# Kills Ghidra
-kill:
-    docker kill ghidra
-
-# Restarts Ghidra
-restart:
-    docker restart ghidra
-
-# }}}
-
-# Docker commands {{{
-
-# Build the Ghidra docker image
-build V=GHIDRA_VERSION D=GHIDRA_DATE:
-    V=${V:-GHIDRA_VERSION}
-    D=${D:-GHIDRA_DATE}
-    cd docker \
-        && docker buildx build \
-            --build-arg version={{V}} \
-            --build-arg date={{D}} \
-            -t virusbattleacr.azurecr.io/unknowncyber/ghidra:{{V}} .
-
-# Builds the Ghidra docker image, ignoring cache
-rebuild V=GHIDRA_VERSION D=GHIDRA_DATE:
-    V=${V:-GHIDRA_VERSION}
-    D=${D:-GHIDRA_DATE}
-    cd docker \
-        && docker buildx build --no-cache \
-            --build-arg version={{V}} \
-            --build-arg date={{D}} \
-            -t virusbattleacr.azurecr.io/unknowncyber/ghidra:{{V}} .
-
-# Tags the versioned ghidra to the latest
-latest +V=GHIDRA_VERSION:
-    docker tag virusbattleacr.azurecr.io/unknowncyber/ghidra:{{V}} virusbattleacr.azurecr.io/unknowncyber/ghidra:latest
-
-# Pushes the ghidra docker image to dockerhub
-push +V=GHIDRA_VERSION:
-    docker push virusbattleacr.azurecr.io/unknowncyber/ghidra:{{V}}
-
-# }}}
+# Download Ghidra into ./ghidra (for local builds without a system install)
+fetch-ghidra:
+    mkdir -p ghidra
+    curl -fsSL -o ghidra/ghidra.zip "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_{{GHIDRA_VERSION}}_build/ghidra_{{GHIDRA_VERSION}}_PUBLIC_{{GHIDRA_DATE}}.zip"
+    unzip -q -o ghidra/ghidra.zip -d ghidra
+    echo "export GHIDRA_INSTALL_DIR=$(pwd)/ghidra/ghidra_{{GHIDRA_VERSION}}_PUBLIC"

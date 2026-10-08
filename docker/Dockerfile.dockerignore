@@ -1,0 +1,10 @@
+*
+!gradlew
+!gradle
+!UnknownCyberPlugin
+!docker/make_tool_config.py
+UnknownCyberPlugin/build
+UnknownCyberPlugin/dist
+UnknownCyberPlugin/.gradle
+UnknownCyberPlugin/.settings
+UnknownCyberPlugin/bin

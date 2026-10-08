@@ -1,3 +1,3 @@
-The "lib" directory is intended to hold Jar files which this module is dependent upon.  Jar files 
-may be placed in this directory manually, or automatically by maven via the dependencies block
-of this module's build.gradle file.
+magic-0.0.1.jar is the swagger-codegen generated Java client for the Unknown Cyber MAGIC v2 API.
+All other runtime dependencies are declared in build.gradle and copied here by buildExtension.gradle
+when the extension is built. Do not commit downloaded jars.

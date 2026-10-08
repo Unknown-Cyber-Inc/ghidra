@@ -1,114 +1,118 @@
-FROM ubuntu:22.04 AS base
-ARG version=11.0.3
-ARG date=20240410
-EXPOSE 13100/tcp 13101/tcp 13102/tcp
-ENV LANG=en_US.UTF-8 LANGUAGE=en_US:en LC_ALL=en_US.UTF-8
-ENV DEBIAN_FRONTEND=noninteractive
-ENV PATH=/opt/java/bin/:/opt/gradle/gradle-8.8/bin:$PATH
-ENV GHIDRA_HOME=/opt/ghidra/
-ENV GHIDRA_INSTALL_DIR=/opt/ghidra/
-ENV PGHIDRA_INSTALL_DIR=/opt/ghidra/
-ENV JAVA_HOME=/opt/java/
-ENV JAVA_VERSION=jdk-17.0.9+9
-ENV MAXMEM=768M
-ENV VB_HOME=/home/unknowncyber
-WORKDIR $VB_HOME
+# syntax=docker/dockerfile:1.7
+#
+# Ghidra 12.1.4 with the Unknown Cyber extension baked in and ready to use:
+# the image starts straight into the CodeBrowser with the Unknown Cyber panel
+# docked on the right, in a pre-created project, with the first-run dialogs
+# (user agreement, what's new, tip of the day) already dismissed.
+#
+#   docker build -t <registry>/unknowncyber/ghidra:1.1.0 -f docker/Dockerfile .
+#
+# Nothing secret is baked in.  See README.md § Docker and docker/compose.yml.
 
-RUN groupadd -g 24207 unknowncyber \
-    && groupadd -g 137 vboxsf \
-    && useradd --no-log-init -u 24207 -g 24207 -d /home/unknowncyber -m unknowncyber \
-    && usermod -aG vboxsf unknowncyber \
-    # Set the user's password
-    && echo "unknowncyber:unknowncyber" | chpasswd \
-    && mkdir -p $VB_DATA/tmp $VB_DATA/logs $VB_DATA/vbdb $CONFIGS_DIR \
-    && mkdir -p $VB_HOME/tmp $VB_HOME/logs $VB_HOME/store/files $VB_HOME/tools \
-    && chown -R unknowncyber:unknowncyber $VB_HOME
-COPY --chown=unknowncyber dev.crt dev.key /tmp/
-COPY --chown=unknowncyber dev.crt dev.key /etc/ssl/unknowncyber/
-COPY --chown=unknowncyber dev.crt /etc/ssl/unknowncyber/ca.crt
-COPY ca.crt .
-
-# Install the Java JDK
-RUN set -x \
-    && apt update \
-    && apt install -y --no-install-recommends \
-        wget \
-    && wget --no-check-certificate -O /tmp/openjdk.tar.gz 'https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.9%2B9/OpenJDK17U-jdk_x64_linux_hotspot_17.0.9_9.tar.gz' \
-    && mkdir -p $JAVA_HOME \
-    && tar --extract --file /tmp/openjdk.tar.gz --directory $JAVA_HOME --strip-components 1 --no-same-owner \
-    && rm -f /tmp/openjdk.tar.gz $JAVA_HOME/src.zip \
-    && find $JAVA_HOME/lib -name '*.so' -exec dirname '{}' ';' | sort -u > /etc/ld.so.conf.d/docker-openjdk.conf \
-    && ldconfig \
-    && java -Xshare:dump \
-    && echo "yes" | keytool -import -alias "magic" -file ca.crt -keystore $JAVA_HOME/lib/security/cacerts -storepass changeit \
-    && rm -rf ~/.java \
-    && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives /tmp/* /var/tmp/* \
-    && apt -y remove wget \
-    && apt -y autoremove
-
-# Install Ghidra and Gradle
-RUN apt-get update \
-    && apt install -y --no-install-recommends \
-        tzdata \
-        curl \
-        ca-certificates \
-        fontconfig \
-        locales \
-        binutils \
-        wget \
-        unzip \
-        libfreetype6 \
-        libxext6 \
-        libxrender1 \
-        libxtst6 \
-        libxi6 \
-    && echo "en_US.UTF-8 UTF-8" >> /etc/locale.gen \
-    && locale-gen en_US.UTF-8 \
-    && wget --no-check-certificate https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_${version}_build/ghidra_${version}_PUBLIC_${date}.zip \
-    && unzip ghidra_${version}_PUBLIC_${date}.zip -d /opt/ \
-    && mv /opt/ghidra_${version}_PUBLIC /opt/ghidra \
-    && rm -rf ghidra_${version}_PUBLIC_${date}.zip \
-    && wget https://services.gradle.org/distributions/gradle-8.8-bin.zip \
-    && unzip gradle-8.8-bin.zip -d /opt/gradle \
-    && rm -rf gradle-8.8-bin.zip \
-    && cd /opt/gradle \
-    && mv gradle-8.8 gradle \
-    && ./gradle/bin/gradle init \
-    && ./gradle/bin/gradle wrapper \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives /tmp/* /var/tmp/* \
-    && apt -y remove wget unzip \
-    && apt -y autoremove
+ARG GHIDRA_VERSION=12.1.4
+ARG GHIDRA_DATE=20260921
 
 # ---------------------------------------------------------------------------
-# Bake the UnknownCyber Ghidra extension into the image.
-#
-# Installed into the install-dir Extensions tree, NOT ~/.ghidra — the compose
-# file bind-mounts $GHIDRA_DIR over /home/unknowncyber/.ghidra, which would
-# shadow anything placed there. /opt/ghidra/Ghidra/Extensions is outside that
-# mount, so the baked copy survives. (curl is installed in the step above and
-# not removed, so it's available here.)
-#
-# Pinned; bump GHIDRA_PLUGIN_VERSION to ship a new plugin.
-# For live plugin development, the hot.yml compose override
-# bind-mounts a local build over /opt/ghidra/Ghidra/Extensions/unknowncyber.
-#
-# NOTE: verify your Ghidra version actually LOADS an install-dir extension in
-# your launch mode. Headless analyzers pick these up automatically; the GUI may
-# require a one-time per-user activation (which writes into ~/.ghidra). If so,
-# have unknowncyber-entrypoint.sh copy this into
-# ~/.ghidra/.ghidra_<ver>_PUBLIC/Extensions/ on first start (that dir is
-# writable via the $GHIDRA_DIR mount).
+# Stage 1: build the extension against a pristine Ghidra, then stage the files
+# that make the GUI open ready-to-use (tool config + preferences).
 # ---------------------------------------------------------------------------
-ARG GHIDRA_PLUGIN_VERSION=1.0.1
-RUN curl -fsSL \
-      "https://github.com/Unknown-Cyber-Inc/ghidra/releases/download/${GHIDRA_PLUGIN_VERSION}/unknowncyberghidraplugin.tgz" \
-      | tar xz -C "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/" \
-    && rm -rf "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/unknowncyber/dependencies" \
-    && rm -f  "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/unknowncyber/requirements.txt" \
-    && chown -R unknowncyber:unknowncyber "$GHIDRA_INSTALL_DIR/Ghidra/Extensions/unknowncyber"
+FROM eclipse-temurin:21-jdk AS build
+ARG GHIDRA_VERSION
+ARG GHIDRA_DATE
 
-COPY unknowncyber-entrypoint.sh /unknowncyber-entrypoint.sh
+RUN set -eu \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl unzip python3 \
+    && rm -rf /var/lib/apt/lists/*
 
-USER unknowncyber
-ENTRYPOINT ["/unknowncyber-entrypoint.sh"]
+RUN set -eu \
+    && curl -fsSL -o /tmp/ghidra.zip \
+        "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_${GHIDRA_VERSION}_build/ghidra_${GHIDRA_VERSION}_PUBLIC_${GHIDRA_DATE}.zip" \
+    && unzip -q /tmp/ghidra.zip -d /opt \
+    && mv "/opt/ghidra_${GHIDRA_VERSION}_PUBLIC" /opt/ghidra \
+    && rm /tmp/ghidra.zip
+
+ENV GHIDRA_INSTALL_DIR=/opt/ghidra
+WORKDIR /src
+COPY gradlew ./
+COPY gradle gradle
+COPY UnknownCyberPlugin UnknownCyberPlugin
+# buildExtension bundles the SDK jar and its Jersey runtime into lib/, so the
+# unzipped extension is self-contained.  Installing under Ghidra/Extensions (the
+# installation folder) is what makes Ghidra load it without the
+# "File > Install Extensions" step or a restart prompt.
+RUN set -eu \
+    && chmod +x gradlew \
+    && (cd UnknownCyberPlugin && ../gradlew --no-daemon -q buildExtension) \
+    && mkdir -p /opt/ghidra/Ghidra/Extensions \
+    && unzip -q UnknownCyberPlugin/dist/*.zip -d /opt/ghidra/Ghidra/Extensions \
+    && test -f /opt/ghidra/Ghidra/Extensions/UnknownCyberPlugin/lib/UnknownCyberPlugin.jar \
+    && test -f /opt/ghidra/Ghidra/Extensions/UnknownCyberPlugin/lib/magic-0.0.1.jar \
+    && rm -f /opt/ghidra/Ghidra/Extensions/UnknownCyberPlugin/lib/*-src.zip
+
+# User settings Ghidra will find under ~/.config/ghidra/ghidra_<version>_PUBLIC:
+#  - tools/_code_browser.tcd: the stock CodeBrowser tool with the Unknown Cyber
+#    plugin enabled and its window docked on the right (derived from Ghidra's
+#    own defaultTools/CodeBrowser.tool, so nothing else changes);
+#  - preferences: first-run dialogs pre-answered.
+COPY docker/make_tool_config.py /tmp/make_tool_config.py
+RUN set -eu \
+    && SETTINGS="/seed/.config/ghidra/ghidra_${GHIDRA_VERSION}_PUBLIC" \
+    && python3 /tmp/make_tool_config.py /opt/ghidra "${SETTINGS}/tools/_code_browser.tcd" \
+    && printf '%s\n' \
+        '#User Preferences' \
+        'USER_AGREEMENT=ACCEPT' \
+        'GhidraShowWhatsNew=false' \
+        'SHOW_TIPS=false' \
+        > "${SETTINGS}/preferences"
+
+# ---------------------------------------------------------------------------
+# Stage 2: runtime image.
+# ---------------------------------------------------------------------------
+FROM eclipse-temurin:21-jdk
+ARG GHIDRA_VERSION
+ARG APP_USER=ghidra
+ARG APP_UID=10001
+
+# X11/Swing runtime: AWT needs these shared libraries plus a font.
+RUN set -eu \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates fontconfig fonts-dejavu-core libfreetype6 \
+        libx11-6 libxext6 libxi6 libxrender1 libxtst6 libxrandr2 libxxf86vm1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid "${APP_UID}" --shell /bin/bash "${APP_USER}"
+
+COPY --from=build /opt/ghidra /opt/ghidra
+COPY --from=build --chown=${APP_USER}:${APP_USER} /seed/.config /home/${APP_USER}/.config
+
+# Default CA bundle for self-hosted systems: mount the CA's public certificate
+# at this path and the plugin verifies against it.  If nothing is mounted the
+# plugin ignores the variable and uses the JDK's public roots, so SaaS users
+# need nothing.
+ENV UNKNOWNCYBER_CA_BUNDLE=/etc/unknowncyber/ssl/unknowncyber-ca.crt
+# JVM heap for Ghidra (passed to support/launch.sh); override with -e MAXMEM=8G.
+ENV MAXMEM=4G
+
+USER ${APP_USER}
+WORKDIR /home/${APP_USER}
+
+# An empty project whose saved state says "CodeBrowser is running", so opening
+# it brings up the CodeBrowser (with the panel) instead of just the project
+# window.  Created as the runtime user so the files and the ~/.config entries
+# Ghidra writes while doing it are owned correctly.
+RUN set -eu \
+    && /opt/ghidra/support/launch.sh fg jdk NewProject "" "" \
+        com.unknowncyber.ghidra.tools.NewProject "/home/${APP_USER}/projects" UnknownCyber \
+    && test -f "/home/${APP_USER}/projects/UnknownCyber.gpr" \
+    && test -f "/home/${APP_USER}/projects/UnknownCyber.rep/projectState" \
+    && test -f "/home/${APP_USER}/.config/ghidra/ghidra_${GHIDRA_VERSION}_PUBLIC/tools/_code_browser.tcd" \
+    && grep -q "^USER_AGREEMENT=ACCEPT" "/home/${APP_USER}/.config/ghidra/ghidra_${GHIDRA_VERSION}_PUBLIC/preferences"
+
+# ghidraRun backgrounds the JVM, which would end the container, so launch in the
+# foreground directly.  Runtime configuration (never bake these in):
+#   -e DISPLAY=… -v /tmp/.X11-unix:/tmp/.X11-unix:ro
+#   -e UNKNOWNCYBER_API_KEY=…   -e UNKNOWNCYBER_API_HOST=…
+#   -v ./certs:/etc/unknowncyber/ssl:ro
+ENTRYPOINT ["/bin/sh", "-c", "exec /opt/ghidra/support/launch.sh fg jdk Ghidra \"$MAXMEM\" '' ghidra.GhidraRun \"$@\"", "--"]
+CMD ["/home/ghidra/projects/UnknownCyber.gpr"]

@@ -1,0 +1,32 @@
+# `docker compose -f docker/compose.yml run --rm ghidra`
+#
+# Opens the CodeBrowser with the Unknown Cyber panel docked, in the project
+# baked into the image.  Settings and projects live in named volumes that are
+# seeded from the image on first use, so tool layout, API key and imported
+# programs survive restarts; `docker compose -f docker/compose.yml down -v`
+# resets everything to the image defaults.
+services:
+  ghidra:
+    image: ${GHIDRA_IMAGE:-virusbattleacr.azurecr.io/unknowncyber/ghidra:1.1.0}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    environment:
+      DISPLAY: ${DISPLAY}
+      MAXMEM: ${MAXMEM:-4G}
+      # Credentials come from the host environment, never from the image.
+      UNKNOWNCYBER_API_KEY: ${UNKNOWNCYBER_API_KEY}
+      UNKNOWNCYBER_API_HOST: ${UNKNOWNCYBER_API_HOST:-https://api.magic.unknowncyber.com}
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      # Ghidra user settings (tool chest with the docked panel, preferences, unknowncyber/ settings).
+      - ghidra-config:/home/ghidra/.config/ghidra
+      # The UnknownCyber project and anything imported into it.
+      - ghidra-projects:/home/ghidra/projects
+      - ${SAMPLES_DIR:-./samples}:/samples
+      # Private CA for a self-hosted system (the image defaults UNKNOWNCYBER_CA_BUNDLE to this file).
+      - ${CERT_DIR:-./certs}:/etc/unknowncyber/ssl:ro
+
+volumes:
+  ghidra-config:
+  ghidra-projects:
