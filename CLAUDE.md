@@ -11,7 +11,7 @@ The build needs a Ghidra installation, found through `GHIDRA_INSTALL_DIR` (an en
 ```sh
 just build          # cd UnknownCyberPlugin && ../gradlew --no-daemon buildExtension; writes dist/*.zip + dist/checksum
 just clean
-just docker-build 1.1.0   # virusbattleacr.azurecr.io/unknowncyber/ghidra:<tag>, extension compiled inside the image
+just docker-build 1.1.0   # unknowncyberacr.azurecr.io/ghidra:<tag>, extension compiled inside the image
 just docker-run           # docker compose -f docker/compose.yml run --rm ghidra (needs host X11)
 ```
 
