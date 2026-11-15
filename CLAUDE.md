@@ -49,3 +49,7 @@ Leave the "DO NOT MODIFY" block in `build.gradle` alone. `lib/magic-0.0.1.jar` i
 The entrypoint runs `support/launch.sh fg …`, because `ghidraRun` backgrounds the JVM and the container would exit. `compose.yml` keeps `~/.config/ghidra` and `~/projects` in named volumes (`down -v` resets them), mounts `./samples` at `/samples`, and mounts the private CA at `/etc/unknowncyber/ssl/unknowncyber-ca.crt`. If the Ghidra version changes, update the paths that embed it (`ghidra_<ver>_PUBLIC`) along with the pins listed above.
 
 `install-ghidra.sh` and `versions` are leftovers from the older 11.0.3 setup.
+
+## Project management (`pm/`)
+
+Work to do, audits, remediation checklists and in-flight plans for this repo live in `pm/`: `backlog.md`, `audits/`, `remediation/` and `plans/` (see `pm/README.md` for what goes where). Read the relevant parts before starting work in an area so you don't redo or undo a known decision. Update them when you open or close an item, and run `handbook-sync` afterwards so the handbook backlog follows. Work that spans repos goes in the workspace-level `pm/` instead.
