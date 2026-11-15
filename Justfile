@@ -13,7 +13,7 @@ build:
     cd UnknownCyberPlugin/dist && sha256sum *.zip > checksum
 
 # Build the Ghidra docker image with the extension baked in and the CodeBrowser pre-configured
-docker-build TAG="1.1.0" IMAGE="virusbattleacr.azurecr.io/unknowncyber/ghidra":
+docker-build TAG="1.1.0" IMAGE="unknowncyberacr.azurecr.io/ghidra":
     docker build --build-arg GHIDRA_VERSION={{GHIDRA_VERSION}} --build-arg GHIDRA_DATE={{GHIDRA_DATE}} \
         -t {{IMAGE}}:{{TAG}} -f docker/Dockerfile .
 

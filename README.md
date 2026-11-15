@@ -80,9 +80,9 @@ CodeBrowser with the **Unknown Cyber** panel docked on the right — no *Install
 *Configure plugins*, no first-run dialogs.
 
 ```sh
-just docker-build 1.1.0            # -> virusbattleacr.azurecr.io/unknowncyber/ghidra:1.1.0
+just docker-build 1.1.0            # -> unknowncyberacr.azurecr.io/ghidra:1.1.0
 # equivalent to:
-# docker build -t virusbattleacr.azurecr.io/unknowncyber/ghidra:1.1.0 -f docker/Dockerfile .
+# docker build -t unknowncyberacr.azurecr.io/ghidra:1.1.0 -f docker/Dockerfile .
 
 UNKNOWNCYBER_API_KEY=… docker compose -f docker/compose.yml run --rm ghidra
 ```
