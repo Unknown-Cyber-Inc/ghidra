@@ -13,9 +13,9 @@ Integrates Ghidra with the Unknown Cyber MAGIC platform:
 
 | Component | Version |
 | --- | --- |
-| Ghidra | 12.1.x (built and verified against 12.1.4) |
-| JDK | 21 |
-| Gradle | 8.5+ (the wrapper fetches 8.14) |
+| Ghidra | 12.2 |
+| JDK | 25 |
+| Gradle | 9.1+ (the wrapper fetches 9.9.4) |
 | Unknown Cyber | an API key for `https://api.magic.unknowncyber.com` or a self-hosted MAGIC system |
 
 ## Install
@@ -41,7 +41,7 @@ self-hosted CA), `UNKNOWNCYBER_INSECURE_TLS=1` (disables certificate verificatio
 ## Build from source
 
 ```sh
-export GHIDRA_INSTALL_DIR=/opt/ghidra_12.1.4_PUBLIC
+export GHIDRA_INSTALL_DIR=/opt/ghidra_12.2_PUBLIC
 cd UnknownCyberPlugin
 ../gradlew buildExtension          # -> dist/<Ghidra version>_<date>_UnknownCyberPlugin.zip
 ```
@@ -74,7 +74,7 @@ UnknownCyberPlugin/
 
 ## Docker (extension baked in, CodeBrowser opens ready to use)
 
-`docker/Dockerfile` builds Ghidra 12.1.4 with the extension compiled from this checkout and
+`docker/Dockerfile` builds Ghidra 12.2 with the extension compiled from this checkout and
 installed under `/opt/ghidra/Ghidra/Extensions/UnknownCyberPlugin`, and starts straight into a
 CodeBrowser with the **Unknown Cyber** panel docked on the right — no *Install Extensions*, no
 *Configure plugins*, no first-run dialogs.
@@ -92,8 +92,8 @@ What the image pre-seeds, and where (all owned by the `ghidra` user, uid 10001):
 | Path | Purpose |
 | --- | --- |
 | `/opt/ghidra/Ghidra/Extensions/UnknownCyberPlugin/` | the extension (jar + SDK + Jersey). Extensions in the installation folder load without the restart/"new plugins found" prompts. |
-| `~/.config/ghidra/ghidra_12.1.4_PUBLIC/tools/_code_browser.tcd` | the user's CodeBrowser tool: Ghidra's stock `defaultTools/CodeBrowser.tool` with the *Unknown Cyber* plugin package enabled and the window docked right (30 % of the width). Generated at build time by `docker/make_tool_config.py`, so it tracks whatever the Ghidra release ships. |
-| `~/.config/ghidra/ghidra_12.1.4_PUBLIC/preferences` | `USER_AGREEMENT=ACCEPT`, `GhidraShowWhatsNew=false`, `SHOW_TIPS=false`. |
+| `~/.config/ghidra/ghidra_12.2_PUBLIC/tools/_code_browser.tcd` | the user's CodeBrowser tool: Ghidra's stock `defaultTools/CodeBrowser.tool` with the *Unknown Cyber* plugin package enabled and the window docked right (30 % of the width). Generated at build time by `docker/make_tool_config.py`, so it tracks whatever the Ghidra release ships. |
+| `~/.config/ghidra/ghidra_12.2_PUBLIC/preferences` | `USER_AGREEMENT=ACCEPT`, `GhidraShowWhatsNew=false`, `SHOW_TIPS=false`. |
 | `~/projects/UnknownCyber.gpr` | an empty project whose saved state lists the CodeBrowser as a running tool, so opening the project opens the CodeBrowser too. Created by the extension's own `com.unknowncyber.ghidra.tools.NewProject` launchable (the headless analyzer cannot create an empty project). |
 
 The container runs `support/launch.sh fg jdk Ghidra $MAXMEM '' ghidra.GhidraRun <project>`

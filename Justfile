@@ -1,8 +1,8 @@
 # vim: set ft=just:
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-GHIDRA_VERSION := "12.1.4"
-GHIDRA_DATE := "20260921"
+GHIDRA_VERSION := "12.2"
+GHIDRA_DATE := "20261016"
 
 @default:
     just --list
