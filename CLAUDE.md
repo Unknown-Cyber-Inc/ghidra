@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Ghidra extension that connects the CodeBrowser to the Unknown Cyber MAGIC API. It uploads programs, browses the procedures MAGIC extracted, adds notes and tags, and finds similar files and procedures. It targets **Ghidra 12.1.4 and JDK 21**. The Ghidra version is pinned in three places that must agree: the `Justfile` (`GHIDRA_VERSION`/`GHIDRA_DATE`), `.github/workflows/gha_create_release.yml` and `UnknownCyberPlugin/extension.properties` (`version=`, which Ghidra checks against the installation). `README.md` is the user-facing doc, and `CHANGELOG.md` records behaviour and API changes.
+Ghidra extension that connects the CodeBrowser to the Unknown Cyber MAGIC API. It uploads programs, browses the procedures MAGIC extracted, adds notes and tags, and finds similar files and procedures. It targets **Ghidra 12.2 and JDK 25**. The Ghidra version is pinned in four places that must agree: the `Justfile` (`GHIDRA_VERSION`/`GHIDRA_DATE`), `docker/Dockerfile` (those two plus `GHIDRA_SHA256`), `.github/workflows/gha_create_release.yml` and `UnknownCyberPlugin/extension.properties` (`version=`, which Ghidra checks against the installation). `README.md` is the user-facing doc, and `CHANGELOG.md` records behaviour and API changes.
 
 ## Commands
 

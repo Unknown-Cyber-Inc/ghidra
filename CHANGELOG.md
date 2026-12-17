@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Needs Ghidra 12.2 and JDK 25.** Ghidra checks the extension's version, so this build does not
+  install cleanly on 12.1; use 1.1.0 there. Building from source also needs Gradle 9.1+, which the
+  wrapper now fetches.
+- Jersey 2.48 and Jackson 2.21 replace versions with known vulnerabilities.
+- Docker image: Ghidra 12.2, checked against its published checksum, on JDK 25. Ghidra Server is
+  removed (connecting to a server elsewhere still works) and guava is updated.
+- Upgrading with `docker/compose.yml`: the saved settings belong to 12.1.4, so Ghidra 12.2 shows the
+  user agreement once and the Unknown Cyber panel is not docked. To get the ready-made layout back,
+  remove the `ghidra-config` volume. That also clears a saved API key. Do not use `down -v`: it
+  deletes your projects too.
+
 ## 1.1.0 — 2026-10-07 — design 1b "Cards"
 
 ### API

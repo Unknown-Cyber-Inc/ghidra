@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 #
-# Ghidra 12.1.4 with the Unknown Cyber extension baked in and ready to use:
+# Ghidra 12.2 with the Unknown Cyber extension baked in and ready to use:
 # the image starts straight into the CodeBrowser with the Unknown Cyber panel
 # docked on the right, in a pre-created project, with the first-run dialogs
 # (user agreement, what's new, tip of the day) already dismissed.
@@ -9,16 +9,20 @@
 #
 # Nothing secret is baked in.  See README.md § Docker and docker/compose.yml.
 
-ARG GHIDRA_VERSION=12.1.4
-ARG GHIDRA_DATE=20260921
+# Bump all three together. The checksum is the one GitHub lists for the zip on
+# the Ghidra release page.
+ARG GHIDRA_VERSION=12.2
+ARG GHIDRA_DATE=20261016
+ARG GHIDRA_SHA256=2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67
 
 # ---------------------------------------------------------------------------
 # Stage 1: build the extension against a pristine Ghidra, then stage the files
 # that make the GUI open ready-to-use (tool config + preferences).
 # ---------------------------------------------------------------------------
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:25-jdk AS build
 ARG GHIDRA_VERSION
 ARG GHIDRA_DATE
+ARG GHIDRA_SHA256
 
 RUN set -eu \
     && apt-get update \
@@ -28,9 +32,24 @@ RUN set -eu \
 RUN set -eu \
     && curl -fsSL -o /tmp/ghidra.zip \
         "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_${GHIDRA_VERSION}_build/ghidra_${GHIDRA_VERSION}_PUBLIC_${GHIDRA_DATE}.zip" \
+    && echo "${GHIDRA_SHA256}  /tmp/ghidra.zip" | sha256sum -c - \
     && unzip -q /tmp/ghidra.zip -d /opt \
     && mv "/opt/ghidra_${GHIDRA_VERSION}_PUBLIC" /opt/ghidra \
     && rm /tmp/ghidra.zip
+
+# Release image scan fixes. On a Ghidra bump, rescan without each one first.
+#  - Ghidra Server: a separate program for hosting shared projects. This image
+#    only runs the GUI, which can still connect to a server elsewhere.
+#  - guava 32.1.3: replaced with a patched release.
+ARG GUAVA_VERSION=33.7.2-jre
+ARG GUAVA_SHA256=b530942257fb935f8b2cfaa5f8eb5bd59c555fd8e8d01b8ce98912e077ea606c
+RUN set -eu \
+    && cd /opt/ghidra/Ghidra \
+    && rm -rf Features/GhidraServer \
+    && rm Framework/Generic/lib/guava-32.1.3-jre.jar \
+    && curl -fsSL -o "Framework/Generic/lib/guava-${GUAVA_VERSION}.jar" \
+        "https://repo1.maven.org/maven2/com/google/guava/guava/${GUAVA_VERSION}/guava-${GUAVA_VERSION}.jar" \
+    && echo "${GUAVA_SHA256}  Framework/Generic/lib/guava-${GUAVA_VERSION}.jar" | sha256sum -c -
 
 ENV GHIDRA_INSTALL_DIR=/opt/ghidra
 WORKDIR /src
@@ -69,7 +88,7 @@ RUN set -eu \
 # ---------------------------------------------------------------------------
 # Stage 2: runtime image.
 # ---------------------------------------------------------------------------
-FROM eclipse-temurin:21-jdk
+FROM eclipse-temurin:25-jdk
 ARG GHIDRA_VERSION
 ARG APP_USER=ghidra
 ARG APP_UID=10001
@@ -77,10 +96,13 @@ ARG APP_UID=10001
 # X11/Swing runtime: AWT needs these shared libraries plus a font.
 RUN set -eu \
     && apt-get update \
+    && apt-get -y upgrade \
     && apt-get install -y --no-install-recommends \
         ca-certificates fontconfig fonts-dejavu-core libfreetype6 \
         libx11-6 libxext6 libxi6 libxrender1 libxtst6 libxrandr2 libxxf86vm1 \
     && rm -rf /var/lib/apt/lists/* \
+    # A service manager from the Ubuntu base, unused here and built with an old Go.
+    && rm -f /usr/bin/pebble \
     && useradd --create-home --uid "${APP_UID}" --shell /bin/bash "${APP_USER}"
 
 COPY --from=build /opt/ghidra /opt/ghidra
